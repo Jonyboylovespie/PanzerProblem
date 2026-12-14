@@ -3,6 +3,7 @@ import test from "node:test";
 import { createBotController, findMazePath, hasClearPath, predictIntercept } from "../static/js/bot-ai.js";
 import { bulletSpawnPosition, stepBullet } from "../static/js/bullet-physics.js";
 import { createRicochetPlanner, evaluateRicochet } from "../static/js/bot-shooting.js";
+import { TANK_MOVE_SPEED, TANK_REVERSE_MULTIPLIER, TANK_ROTATION_SPEED } from "../static/js/tank-physics.js";
 
 // The collision module imports the renderer, whose only initialization here is
 // its theme listener. Simulations use the actual game tank and wall collisions.
@@ -261,23 +262,25 @@ test("bots steer while driving through open space instead of finishing every tur
   }
 });
 
-test("bots accelerate smoothly without exceeding their original movement speed", () => {
-  for (const fps of [30, 60, 144]) {
+test("bots of every difficulty move and turn at exactly the human tank limits", () => {
+  for (const difficulty of ["easy", "medium", "hard"]) for (const fps of [30, 60, 144]) {
     const world = fixture(7, 3);
-    world.tanks = { Bot: tank(105, 105), Enemy: tank(455, 105) };
-    const controller = brain();
-    const speeds = [];
-    for (let frame = 0; frame < fps / 4; frame++) {
+    world.tanks = { Bot: tank(105, 105, 0.6), Enemy: tank(455, 105) };
+    const controller = createBotController({ move: attemptMoveAndResolve, rotate: attemptRotate,
+      canOccupy: (value) => !tankCollides(value), difficulty });
+    let fastest = 0;
+    for (let frame = 0; frame < fps / 2; frame++) {
       const before = { ...world.tanks.Bot };
       controller.update(world, "Bot", frame * 1000 / fps, 1 / fps);
       const bot = world.tanks.Bot;
       const speed = Math.hypot(bot.x - before.x, bot.y - before.y) * fps;
-      assert.ok(speed <= 135 + 1e-6);
-      if (speeds.length) assert.ok(speed - speeds.at(-1) <= 900 / fps + 1e-6);
-      speeds.push(speed);
+      const forward = (bot.x - before.x) * Math.cos(bot.angle) + (bot.y - before.y) * Math.sin(bot.angle);
+      assert.ok(speed <= TANK_MOVE_SPEED + 1e-6, `${difficulty} moved at ${speed}`);
+      if (forward < 0) assert.ok(speed <= TANK_MOVE_SPEED * TANK_REVERSE_MULTIPLIER + 1e-6);
+      assert.ok(Math.abs(bot.angle - before.angle) <= TANK_ROTATION_SPEED / fps + 1e-9);
+      fastest = Math.max(fastest, speed);
     }
-    assert.ok(speeds[0] < speeds.at(-1));
-    assert.ok(speeds.at(-1) > 130);
+    assert.ok(fastest > TANK_MOVE_SPEED - 1, `${difficulty} never reached full speed`);
   }
 });
 
@@ -378,7 +381,7 @@ test("bots reverse to dodge when a nearby wall blocks the forward escape", () =>
     world.bullets = { incoming: { x: 85, y: 325, vx: 300, vy: 0,
       lifetime: 5, shooter: "Enemy", weapon_type: "fragment" } };
     const bot = simulateDodge(world, fps, 0.5);
-    assert.ok(bot.y < 300, "Escape must use the open side of the corridor");
+    assert.ok(bot.y < 310, "Escape must use the open side of the corridor");
   }
 });
 

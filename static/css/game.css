@@ -115,3 +115,15 @@ body {
 }
 
 .game-visibility { color: var(--muted); font-size: 13px; }
+
+#bot-difficulty {
+    padding: 7px 8px;
+    margin-right: 5px;
+    margin-bottom: 5px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--surface);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 14px;
+}

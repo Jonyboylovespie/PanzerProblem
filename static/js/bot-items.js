@@ -1,4 +1,5 @@
 import { bulletSpawnPosition, stepBullet } from "./bullet-physics.js";
+import { TANK_MOVE_SPEED } from "./tank-physics.js";
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const angleDifference = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
@@ -17,7 +18,8 @@ export function blastExposed(world, frag, tank, clear) {
   return false;
 }
 
-export function choosePickup({ world, tank, name, opponents, target, search, cellIndex, searchMaze, clear, previousId }) {
+export function choosePickup({ world, tank, name, opponents, target, search, cellIndex, searchMaze, clear, previousId,
+  maxSteps = 4, bonus = {} }) {
   if ((tank.weapon || "default") !== "default" || !world.pickups.length) return null;
   const own = Object.values(world.bullets).filter((bullet) => bullet.shooter === name);
   if (own.some((bullet) => bullet.weapon_type === "frag")) return null;
@@ -29,11 +31,11 @@ export function choosePickup({ world, tank, name, opponents, target, search, cel
   for (const pickup of world.pickups) {
     if (!KNOWN_ITEMS.has(pickup.type)) continue;
     const steps = search.distances[cellIndex(world, pickup)];
-    if (steps < 0 || steps > 4) continue;
+    if (steps < 0 || steps > maxSteps) continue;
     const after = targetSearch?.distances[cellIndex(world, pickup)] ?? 0;
     const detour = target ? Math.max(0, steps + after - directSteps) : steps;
-    if (detour > 4) continue;
-    let value = pickup.type === "laser" ? 8 : pickup.type === "misile" ? 7 : 5;
+    if (detour > maxSteps) continue;
+    let value = (pickup.type === "laser" ? 8 : pickup.type === "misile" ? 7 : 5) + (bonus[pickup.type] ?? 0);
     if (occupied) value += 3;
     if (own.some((bullet) => bullet.weapon_type === pickup.type)) value -= 4;
     if (pickup.type === "frag" && target) {
@@ -63,25 +65,38 @@ export function choosePickup({ world, tank, name, opponents, target, search, cel
   return best?.pickup ?? null;
 }
 
-export function findFragCover(world, tank, frag, search, clear) {
-  if (!blastExposed(world, frag, tank, clear)) return { ...tank };
+// `lookahead` (seconds) also considers where the bouncing grenade will be by
+// the time we arrive, so cover is not a corridor the grenade is rolling down.
+export function findFragCover(world, tank, frag, search, clear, { lookahead = 0, queryWalls = null } = {}) {
+  const positions = [{ time: 0, x: frag.x, y: frag.y }];
+  if (lookahead > 0 && Math.hypot(frag.vx, frag.vy)) {
+    const ghost = { ...frag };
+    for (let time = 0.1; time <= lookahead + 1e-9; time += 0.1) {
+      const next = stepBullet(ghost, 0.1, world.wallRects, queryWalls);
+      ghost.x = next.nextX; ghost.y = next.nextY;
+      positions.push({ time, x: ghost.x, y: ghost.y });
+    }
+  }
+  const unsafe = (point, arrival) => positions.some((position) => position.time >= arrival - 0.15 &&
+    (distance(point, position) < 45 || blastExposed(world, position, point, clear)));
+  if (!unsafe(tank, 0)) return { ...tank };
   let best = null;
   const width = world.maze[0].length;
   for (let index = 0; index < search.distances.length; index++) {
     const steps = search.distances[index];
-    if (steps < 0 || steps > 4) continue;
+    if (steps < 0 || steps > (lookahead ? 6 : 4)) continue;
     const point = { x: (index % width + 0.5) * world.cellSize,
       y: (Math.floor(index / width) + 0.5) * world.cellSize };
-    if (distance(point, frag) < 45 || blastExposed(world, frag, point, clear)) continue;
+    if (unsafe(point, lookahead ? distance(tank, point) / TANK_MOVE_SPEED : 0)) continue;
     const score = steps + distance(tank, point) / world.cellSize * 0.25;
     if (!best || score < best.score) best = { ...point, score };
   }
   return best;
 }
 
-export function retreatFrom(world, tank, danger, clear, canOccupy) {
+export function retreatFrom(world, tank, danger, clear, canOccupy, reverse = -0.5) {
   const bearing = Math.atan2(danger.y - tank.y, danger.x - tank.x);
-  const actions = [{ angle: bearing, drive: -0.65 },
+  const actions = [{ angle: bearing, drive: reverse },
     { angle: bearing + Math.PI / 2, drive: 1 }, { angle: bearing - Math.PI / 2, drive: 1 }];
   let best = null;
   for (const action of actions) {

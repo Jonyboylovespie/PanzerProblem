@@ -124,6 +124,23 @@ class PublicLobbyTests(unittest.TestCase):
         self.assertEqual(json.loads(parser.attributes["data-players"]), [host])
         self.assertEqual(json.loads(parser.attributes["data-scores"]), {host: 0})
 
+    def test_bots_keep_their_difficulty_for_the_host_browser(self):
+        code = self.create_game("Host")
+        connection = socketio.test_client(app, flask_test_client=self.client)
+        for difficulty in ("easy", "hard", "impossible", None):
+            connection.emit("add_bot", {"game_code": code, "player_name": "Host", "difficulty": difficulty})
+        game = games[code]
+        self.assertEqual(game["bots"], ["Bot 1", "Bot 2", "Bot 3", "Bot 4"])
+        # Unknown or missing levels fall back to the original (medium) bot.
+        self.assertEqual(game["bot_difficulties"],
+                         {"Bot 1": "easy", "Bot 2": "hard", "Bot 3": "medium", "Bot 4": "medium"})
+        connection.emit("add_bot", {"game_code": code, "player_name": "Guest", "difficulty": "hard"})
+        self.assertEqual(len(game["bots"]), 4)
+
+        parser_page = self.client.get(f"/game/{code}").get_data(as_text=True)
+        self.assertIn('id="bot-difficulty"', parser_page)
+        self.assertIn('data-bot-difficulties=', parser_page)
+
 
 if __name__ == "__main__":
     unittest.main()

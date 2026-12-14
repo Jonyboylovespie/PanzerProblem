@@ -212,9 +212,10 @@ function applyPlayers(players) {
   STATE.players = players.slice();
 }
 
-function applyBots(bots) {
+function applyBots(bots, difficulties) {
   if (!Array.isArray(bots)) return;
   STATE.bots = bots.slice();
+  if (difficulties && typeof difficulties === "object") STATE.botDifficulties = { ...difficulties };
 }
 
 function applyScores(scores) {
@@ -252,8 +253,12 @@ function updateBotButton() {
 
   const limit = Number(button.dataset.botLimit) || 4;
   const atLimit = STATE.bots.length >= limit;
-  button.disabled = !STATE.isHost || STATE.started || atLimit;
-  button.hidden = !STATE.isHost || STATE.started;
+  const hidden = !STATE.isHost || STATE.started;
+  button.disabled = hidden || atLimit;
+  const controls = document.getElementById("bot-controls");
+  if (controls) controls.hidden = hidden;
+  const select = document.getElementById("bot-difficulty");
+  if (select) select.disabled = hidden || atLimit;
   button.textContent = atLimit ? "Bot limit reached" : "Add Bot";
 }
 
@@ -270,7 +275,9 @@ export function updatePlayersList() {
         : 0;
 
     const hostSuffix = name === STATE.hostName ? " (Host)" : "";
-    const botSuffix = STATE.bots.includes(name) ? " (Bot)" : "";
+    const difficulty = STATE.botDifficulties[name] || "medium";
+    const botSuffix = STATE.bots.includes(name)
+      ? ` (${difficulty[0].toUpperCase()}${difficulty.slice(1)} Bot)` : "";
     const aliveSuffix = isAlivePlayer(name) ? "" : " (Dead)";
     return `${name}${hostSuffix}${botSuffix}${aliveSuffix} - Score: ${score}`;
   });
@@ -289,7 +296,7 @@ function applyGameData(gameData) {
   if (!gameData) return;
 
   applyPlayers(gameData.players);
-  applyBots(gameData.bots);
+  applyBots(gameData.bots, gameData.bot_difficulties);
   applyScores(gameData.scores);
   applyHost(gameData.host);
   if (gameData.round && Number.isInteger(Number(gameData.round.id))) {

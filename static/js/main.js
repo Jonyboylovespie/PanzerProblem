@@ -8,10 +8,11 @@ import { initSocket, updatePlayersList } from "./socket.js";
 import { createTankMoveSender, interpolateRemoteTanks } from "./tank-sync.js";
 import { createBotController } from "./bot-ai.js";
 import { tankCollides, getWallRectsForBounds } from "./maze.js";
+import { TANK_MOVE_SPEED, TANK_REVERSE_MULTIPLIER, TANK_ROTATION_SPEED } from "./tank-physics.js";
 
-const MOVE_SPEED_PIXELS_PER_SEC = 150;
-const ROT_SPEED_RAD_PER_SEC = 4;
-const BACKWARD_SPEED_MULTIPLIER = 0.5;
+const MOVE_SPEED_PIXELS_PER_SEC = TANK_MOVE_SPEED;
+const ROT_SPEED_RAD_PER_SEC = TANK_ROTATION_SPEED;
+const BACKWARD_SPEED_MULTIPLIER = TANK_REVERSE_MULTIPLIER;
 const FPS_SMOOTHING = 0.9;
 
 let socket = null;
@@ -163,6 +164,7 @@ function getBotController(name) {
         rotate: attemptRotate,
         canOccupy: (tank) => !tankCollides(tank),
         queryWalls: getWallRectsForBounds,
+        difficulty: STATE.botDifficulties[name],
       }),
       sendMove: createTankMoveSender(socket, {
         game_code: STATE.gameCode,
@@ -225,9 +227,11 @@ function attachAddBotButton() {
   button.addEventListener("click", () => {
     if (!STATE.isHost || STATE.started) return;
     button.disabled = true;
+    const select = document.getElementById("bot-difficulty");
     socket.emit("add_bot", {
       game_code: STATE.gameCode,
       player_name: STATE.playerName,
+      difficulty: select ? select.value : "medium",
     });
   });
 }

@@ -9,6 +9,7 @@
     roundId: 0,
     players: [],
     bots: [],
+    botDifficulties: {},
     scores: {},
     tanks: {},
     bullets: {},

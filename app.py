@@ -61,6 +61,8 @@ CELL_SIZE = 70
 LOBBY_MAZE_SIZE = (5, 5)
 MIN_PLAYERS_TO_START = 2
 MAX_BOTS_PER_GAME = 4
+BOT_DIFFICULTIES = ("easy", "medium", "hard")
+DEFAULT_BOT_DIFFICULTY = "medium"
 BULLET_SPEED = 300
 BULLET_LIFETIME_SECONDS = 10.0
 TANK_BARREL_OFFSET = 25
@@ -101,6 +103,7 @@ def remove_player_from_game(game_code: str, player_name: str) -> bool:
     pending_player_joins.pop((game_code, player_name), None)
     ensure_dict(game, "tanks").pop(player_name, None)
     ensure_dict(game, "scores").pop(player_name, None)
+    ensure_dict(game, "bot_difficulties").pop(player_name, None)
 
     bot_names = set(ensure_list(game, "bots"))
     if player_name == game.get("host"):
@@ -268,8 +271,14 @@ def init_player_score(game: Dict[str, Any], player_name: str) -> None:
     scores.setdefault(player_name, 0)
 
 
-def add_bot_player(game: Dict[str, Any]) -> Optional[str]:
+def add_bot_player(
+    game: Dict[str, Any], difficulty: str = DEFAULT_BOT_DIFFICULTY
+) -> Optional[str]:
     # Add a uniquely named bot using the same player and tank state as humans.
+    # The host's browser runs every bot, so the skill level is stored with the
+    # game and survives a host handoff.
+    if difficulty not in BOT_DIFFICULTIES:
+        difficulty = DEFAULT_BOT_DIFFICULTY
     players = ensure_list(game, "players")
     bots = ensure_list(game, "bots")
     if len(bots) >= MAX_BOTS_PER_GAME:
@@ -283,6 +292,7 @@ def add_bot_player(game: Dict[str, Any]) -> Optional[str]:
     spawn_x, spawn_y = get_random_spawn(game["maze"], game["cell_size"])
     players.append(bot_name)
     bots.append(bot_name)
+    ensure_dict(game, "bot_difficulties")[bot_name] = difficulty
     set_player_tank(
         game, bot_name, spawn_x, spawn_y, angle=0, color=generate_random_color()
     )
@@ -533,6 +543,7 @@ def create_game():
         "public": request.form.get("public") == "on",
         "players": [host_name],
         "bots": [],
+        "bot_difficulties": {},
         "active": True,
         "started": False,
         "maze": maze,
@@ -666,7 +677,7 @@ def on_add_bot(data):
     ):
         return
 
-    bot_name = add_bot_player(game)
+    bot_name = add_bot_player(game, data.get("difficulty"))
     if not bot_name:
         return
     socketio.emit(

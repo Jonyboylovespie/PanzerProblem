@@ -12,6 +12,7 @@
             STATE.players = JSON.parse(configEl.dataset.players || "[]");
             STATE.scores = JSON.parse(configEl.dataset.scores || "{}");
             STATE.bots = JSON.parse(configEl.dataset.bots || "[]");
+            STATE.botDifficulties = JSON.parse(configEl.dataset.botDifficulties || "{}");
         </script>
         <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.0.1/socket.io.js"></script>
         <script
@@ -27,6 +28,7 @@
             data-players='{{ game_data.players | tojson }}'
             data-scores='{{ (game_data.scores | default({})) | tojson }}'
             data-bots='{{ (game_data.bots | default([])) | tojson }}'
+            data-bot-difficulties='{{ (game_data.bot_difficulties | default({})) | tojson }}'
         ></div>
         <div id="hud">
             <p>
@@ -37,7 +39,14 @@
             <p class="game-visibility">{{ "Public game · Listed for everyone" if game_data.public else "Private game · Share your code to invite" }}</p>
             <div id="fps-counter">FPS: --</div>
             {% if not game_data.started %}
-            <button id="add-bot-button" data-bot-limit="{{ max_bots_per_game }}"{% if player_name != game_data.host %} hidden{% endif %}>Add Bot</button>
+            <span id="bot-controls"{% if player_name != game_data.host %} hidden{% endif %}>
+                <select id="bot-difficulty" aria-label="Bot difficulty">
+                    <option value="easy">Easy</option>
+                    <option value="medium" selected>Medium</option>
+                    <option value="hard">Hard</option>
+                </select>
+                <button id="add-bot-button" data-bot-limit="{{ max_bots_per_game }}">Add Bot</button>
+            </span>
             <button id="start-button"{% if player_name != game_data.host %} hidden{% endif %}>Start Game</button>
             {% endif %}
             <button id="leave-button">Leave Game</button>

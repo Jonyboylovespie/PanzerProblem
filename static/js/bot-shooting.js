@@ -88,7 +88,9 @@ export function evaluateRicochet(world, tank, targetAt, angle, queryWalls, durat
   return null;
 }
 
-export function createRicochetPlanner({ canOccupy, queryWalls, clearPath }) {
+export function createRicochetPlanner({ canOccupy, queryWalls, clearPath, interval = 250, predictTarget = null }) {
+  const predict = (target, targetName, velocity, duration) => predictTarget?.(target, targetName, duration)
+    ?? targetPrediction(target, velocity, duration, canOccupy);
   let maze = null;
   let walls = null;
   let surfaces = [];
@@ -140,10 +142,10 @@ export function createRicochetPlanner({ canOccupy, queryWalls, clearPath }) {
           distance(previous.origin, tank) < 7 && distance(previous.target, target) < 12 &&
           distance(previous.velocity, velocity) < 15 && nowMs < nextCheckAt) return shot;
       previous = { name: targetName, weapon, origin: { ...tank }, target: { ...target }, velocity: { ...velocity } };
-      nextCheckAt = nowMs + 250;
+      nextCheckAt = nowMs + interval;
       shot = null;
       const speed = SPEEDS[weapon], duration = MAX_FLIGHT[weapon];
-      const targetAt = targetPrediction(target, velocity, duration, canOccupy);
+      const targetAt = predict(target, targetName, velocity, duration);
       const nearby = surfaces.map((surface) => {
         const point = { [surface.axis]: surface.face,
           [surface.along]: Math.max(surface.low, Math.min(surface.high, tank[surface.along])) };
@@ -185,10 +187,10 @@ export function createRicochetPlanner({ canOccupy, queryWalls, clearPath }) {
       }
       return shot;
     },
-    canFire(world, tank, target, velocity) {
+    canFire(world, tank, target, velocity, targetName = null) {
       if (!target || target.alive === false) return false;
       return !!evaluateRicochet(world, tank,
-        targetPrediction(target, velocity, MAX_FLIGHT[tank.weapon || "default"], canOccupy), tank.angle, queryWalls);
+        predict(target, targetName, velocity, MAX_FLIGHT[tank.weapon || "default"]), tank.angle, queryWalls);
     },
   };
 }
